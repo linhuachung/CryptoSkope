@@ -4,6 +4,7 @@ import { Inter } from 'next/font/google'
 import { Providers } from './providers'
 import { ThemeProvider } from '@/components/ui/theme-provider'
 import { Header } from '@/components/header'
+import { Toaster } from '@/components/ui/sonner'
 
 const inter = Inter({ subsets: ['latin'] })
 
@@ -56,6 +57,7 @@ export default function RootLayout({
           >
             <Header />
             {children}
+            <Toaster position="bottom-right" richColors />
           </ThemeProvider>
         </Providers>
       </body>

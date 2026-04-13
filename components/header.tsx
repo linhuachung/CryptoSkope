@@ -1,28 +1,19 @@
 "use client"
 
+import { useWallet } from "@/hooks/useWallet"
+import { cryptos } from "@/lib/mockData"
+import {
+    LayoutGridIcon,
+    Search,
+    WalletIcon
+} from "lucide-react"
+import { signOut, useSession } from "next-auth/react"
+import { useRouter } from "next/navigation"
+import React, { useRef, useState } from "react"
 import { ThemeToggle } from "./theme-toggle"
 import { Button } from "./ui/button"
-import { 
-  BarChart3Icon, 
-  BellIcon, 
-  BookmarkIcon, 
-  GlobeIcon, 
-  LayoutGridIcon, 
-  Search, 
-  UserRoundIcon, 
-  WalletIcon,
-  LogOutIcon,
-  GithubIcon,
-  TwitterIcon
-} from "lucide-react"
 import { Input } from "./ui/input"
-import { useState, useRef } from "react"
-import { useRouter } from "next/navigation"
-import { cryptos } from "@/lib/mockData"
-import React from "react"
-import { useWallet } from "@/hooks/useWallet"
 import { WalletPopup } from "./wallet-popup"
-import { signIn, signOut, useSession } from "next-auth/react"
 
 export function Header() {
   const [search, setSearch] = useState("");

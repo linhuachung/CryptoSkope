@@ -1,50 +1,61 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+
+const MAX_BACKOFF_MS = 5 * 60_000; // cap at 5 minutes
 
 export function useAutoRefresh<T>(
   fetchData: () => Promise<T>,
-  interval: number = 30000 // Default to 30 seconds
+  interval: number = 60_000
 ) {
   const [data, setData] = useState<T | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
+
+  const isFetchingRef = useRef(false);
+  const consecutiveErrorsRef = useRef(0);
 
   useEffect(() => {
     let mounted = true;
     let timeoutId: NodeJS.Timeout;
 
     const fetchAndUpdate = async () => {
+      if (isFetchingRef.current) return; // skip if already in-flight
+      isFetchingRef.current = true;
       try {
         setLoading(true);
         const result = await fetchData();
         if (mounted) {
           setData(result);
           setError(null);
+          consecutiveErrorsRef.current = 0;
         }
       } catch (err) {
         if (mounted) {
           setError(err instanceof Error ? err : new Error('An error occurred'));
+          consecutiveErrorsRef.current += 1;
         }
       } finally {
-        if (mounted) {
-          setLoading(false);
-        }
+        isFetchingRef.current = false;
+        if (mounted) setLoading(false);
       }
     };
 
-    // Initial fetch
-    fetchAndUpdate();
+    const scheduleNext = () => {
+      // Exponential backoff on errors, capped at MAX_BACKOFF_MS
+      const delay = consecutiveErrorsRef.current > 0
+        ? Math.min(interval * 2 ** consecutiveErrorsRef.current, MAX_BACKOFF_MS)
+        : interval;
 
-    // Set up interval
-    const scheduleNextFetch = () => {
       timeoutId = setTimeout(async () => {
         await fetchAndUpdate();
-        scheduleNextFetch();
-      }, interval);
+        if (mounted) scheduleNext();
+      }, delay);
     };
 
-    scheduleNextFetch();
+    // Initial fetch, then schedule repeating
+    fetchAndUpdate().then(() => {
+      if (mounted) scheduleNext();
+    });
 
-    // Cleanup
     return () => {
       mounted = false;
       clearTimeout(timeoutId);
@@ -52,4 +63,4 @@ export function useAutoRefresh<T>(
   }, [fetchData, interval]);
 
   return { data, loading, error };
-} 
+}

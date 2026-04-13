@@ -1,21 +1,21 @@
 "use client"
 
-import { useState } from "react"
-import { formatCurrency, formatCompactNumber, formatPercentage, getPriceChangeColor, Crypto } from "@/lib/mockData"
-import { SparklineChart } from "./sparkline-chart"
-import { 
-  Table, 
-  TableBody, 
-  TableCell, 
-  TableHead, 
-  TableHeader, 
-  TableRow 
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow
 } from "@/components/ui/table"
-import { ArrowUpIcon, ArrowDownIcon, ArrowUpDownIcon } from "lucide-react"
-import Image from "next/image"
-import { Button } from "./ui/button"
 import { useAutoRefresh } from "@/hooks/useAutoRefresh"
+import { Crypto, formatCompactNumber, formatCurrency, formatPercentage } from "@/lib/mockData"
+import { ArrowDownIcon, ArrowUpDownIcon, ArrowUpIcon } from "lucide-react"
+import Image from "next/image"
+import { useState } from "react"
 import { CoinDetailsDrawer } from "./coin-details-drawer"
+import { SparklineChart } from "./sparkline-chart"
+import { Button } from "./ui/button"
 
 type SortField = 'name' | 'price' | 'marketCap' | 'volume' | 'priceChange.24h' | null
 type SortDirection = 'asc' | 'desc'
@@ -38,54 +38,40 @@ interface CoinGeckoCrypto {
 
 // Real API call function
 const fetchCryptoData = async (): Promise<Crypto[]> => {
-  try {
-    const response = await fetch('/api/crypto', {
-      headers: {
-        'Accept': 'application/json',
-      },
-      next: { revalidate: 60 }, // Cache for 60 seconds
-    });
-    
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => null);
-      throw new Error(
-        errorData?.error || 
-        `Failed to fetch data: ${response.status} ${response.statusText}`
-      );
-    }
+  const response = await fetch('/api/crypto', {
+    headers: { 'Accept': 'application/json' },
+  });
 
-    const data: CoinGeckoCrypto[] = await response.json();
-    
-    if (!Array.isArray(data) || data.length === 0) {
-      throw new Error('No data received from the API');
-    }
-    
-    // Transform the data to match our component's structure
-    return data.map(coin => ({
-      id: coin.id,
-      name: coin.name,
-      symbol: coin.symbol.toUpperCase(),
-      iconUrl: coin.image,
-      price: coin.current_price,
-      marketCap: coin.market_cap,
-      volume: coin.total_volume,
-      supply: 0, // Not provided by the API
-      priceChange: {
-        "1h": coin.price_change_percentage_1h_in_currency || 0,
-        "24h": coin.price_change_percentage_24h_in_currency || 0,
-        "7d": coin.price_change_percentage_7d_in_currency || 0
-      },
-      sparkline: coin.sparkline_in_7d?.price || []
-    }));
-  } catch (error) {
-    console.error('Error fetching crypto data:', error);
-    // If it's a rate limit error, wait and retry
-    if (error instanceof Error && error.message.includes('429')) {
-      await new Promise(resolve => setTimeout(resolve, 60000)); // Wait 60 seconds
-      return fetchCryptoData(); // Retry
-    }
-    throw error;
+  if (!response.ok) {
+    const errorData = await response.json().catch(() => null);
+    throw new Error(
+      errorData?.error ||
+      `Failed to fetch data: ${response.status} ${response.statusText}`
+    );
   }
+
+  const data: CoinGeckoCrypto[] = await response.json();
+
+  if (!Array.isArray(data) || data.length === 0) {
+    throw new Error('No data received from the API');
+  }
+
+  return data.map(coin => ({
+    id: coin.id,
+    name: coin.name,
+    symbol: coin.symbol.toUpperCase(),
+    iconUrl: coin.image,
+    price: coin.current_price,
+    marketCap: coin.market_cap,
+    volume: coin.total_volume,
+    supply: 0,
+    priceChange: {
+      '1h': coin.price_change_percentage_1h_in_currency || 0,
+      '24h': coin.price_change_percentage_24h_in_currency || 0,
+      '7d': coin.price_change_percentage_7d_in_currency || 0,
+    },
+    sparkline: coin.sparkline_in_7d?.price || [],
+  }));
 };
 
 export function CryptoTable() {
@@ -93,8 +79,8 @@ export function CryptoTable() {
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc')
   const [selectedCoinId, setSelectedCoinId] = useState<string | null>(null)
   
-  // Use auto-refresh hook with 60 second interval
-  const { data: cryptoData, loading, error } = useAutoRefresh(fetchCryptoData, 30000);
+  // 60s matches the server cache TTL — no benefit polling faster
+  const { data: cryptoData, loading, error } = useAutoRefresh(fetchCryptoData, 60_000);
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {

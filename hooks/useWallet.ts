@@ -1,4 +1,6 @@
-import { useState, useEffect } from 'react';
+import { ethers } from 'ethers';
+import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 
 declare global {
   interface Window {
@@ -26,6 +28,11 @@ export const useWallet = () => {
   const [network, setNetwork] = useState<NetworkInfo | null>(null);
   const [isOpen, setIsOpen] = useState(false);
 
+  const accountRef = useRef<string | null>(null);
+  accountRef.current = account;
+
+  const userDisconnectedRef = useRef(false);
+
   const getNetworkInfo = async (chainId: string): Promise<NetworkInfo> => {
     const networks: { [key: string]: string } = {
       '1': 'Ethereum Mainnet',
@@ -40,16 +47,15 @@ export const useWallet = () => {
     };
   };
 
+  const getProvider = () =>
+    new ethers.providers.Web3Provider(window.ethereum as ethers.providers.ExternalProvider);
+
   const updateBalance = async (address: string) => {
     if (!window.ethereum) return;
     try {
-      const balance = await window.ethereum.request({
-        method: 'eth_getBalance',
-        params: [address, 'latest'],
-      });
-      // Convert from wei to ETH
-      const ethBalance = (parseInt(balance, 16) / 1e18).toFixed(4);
-      setBalance(ethBalance);
+      const provider = getProvider();
+      const raw = await provider.getBalance(address);
+      setBalance(parseFloat(ethers.utils.formatEther(raw)).toFixed(4));
     } catch (err) {
       console.error('Error fetching balance:', err);
     }
@@ -58,8 +64,9 @@ export const useWallet = () => {
   const updateNetwork = async () => {
     if (!window.ethereum) return;
     try {
-      const chainId = await window.ethereum.request({ method: 'eth_chainId' });
-      const networkInfo = await getNetworkInfo(chainId);
+      const provider = getProvider();
+      const { chainId } = await provider.getNetwork();
+      const networkInfo = await getNetworkInfo(chainId.toString());
       setNetwork(networkInfo);
     } catch (err) {
       console.error('Error fetching network:', err);
@@ -67,42 +74,39 @@ export const useWallet = () => {
   };
 
   useEffect(() => {
-    // Check if MetaMask is installed
     setIsMetaMaskInstalled(!!window.ethereum?.isMetaMask);
 
-    // Check if already connected
     const checkConnection = async () => {
-      if (window.ethereum) {
-        try {
-          const accounts = await window.ethereum.request({ method: 'eth_accounts' });
-          if (accounts.length > 0) {
-            setAccount(accounts[0]);
-            updateBalance(accounts[0]);
-            updateNetwork();
-          }
-        } catch (err) {
-          console.error('Error checking connection:', err);
+      if (!window.ethereum || userDisconnectedRef.current) return;
+      try {
+        const accounts = await window.ethereum.request({ method: 'eth_accounts' });
+        if (accounts.length > 0) {
+          setAccount(accounts[0]);
+          updateBalance(accounts[0]);
+          updateNetwork();
         }
+      } catch (err) {
+        console.error('Error checking connection:', err);
       }
     };
 
     checkConnection();
 
-    // Listen for account changes
     const handleAccountsChanged = (accounts: string[]) => {
       if (accounts.length === 0) {
         setAccount(null);
         setBalance('0');
         setNetwork(null);
       } else {
+        userDisconnectedRef.current = false;
         setAccount(accounts[0]);
         updateBalance(accounts[0]);
       }
     };
 
     const handleChainChanged = () => {
-      if (account) {
-        updateBalance(account);
+      if (accountRef.current) {
+        updateBalance(accountRef.current);
         updateNetwork();
       }
     };
@@ -118,14 +122,22 @@ export const useWallet = () => {
         window.ethereum.removeListener('chainChanged', handleChainChanged);
       }
     };
-  }, [account]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const connectWallet = async () => {
     if (!window.ethereum) {
-      setError('MetaMask is not installed');
+      toast.error('MetaMask not detected', {
+        description: 'Install the MetaMask extension to connect your wallet.',
+        action: {
+          label: 'Install',
+          onClick: () => window.open('https://metamask.io/download/', '_blank'),
+        },
+        duration: 6000,
+      });
       return;
     }
-
+    userDisconnectedRef.current = false;
     setIsConnecting(true);
     setError(null);
 
@@ -137,19 +149,51 @@ export const useWallet = () => {
       updateBalance(accounts[0]);
       updateNetwork();
       setIsOpen(true);
-    } catch (err) {
+      toast.success('Wallet connected', {
+        description: `${accounts[0].slice(0, 6)}...${accounts[0].slice(-4)}`,
+        duration: 3000,
+      });
+    } catch (err: any) {
+      // User rejected the MetaMask popup (code 4001)
+      if (err?.code === 4001) {
+        toast.warning('Connection cancelled', {
+          description: 'You rejected the connection request.',
+          duration: 3000,
+        });
+      } else {
+        toast.error('Connection failed', {
+          description: 'Could not connect to MetaMask. Please try again.',
+          duration: 4000,
+        });
+      }
       setError('Failed to connect wallet');
-      console.error('Error connecting wallet:', err);
     } finally {
       setIsConnecting(false);
     }
   };
 
-  const disconnectWallet = () => {
+  const disconnectWallet = async () => {
+    userDisconnectedRef.current = true;
     setAccount(null);
     setBalance('0');
     setNetwork(null);
     setIsOpen(false);
+
+    if (window.ethereum) {
+      try {
+        await window.ethereum.request({
+          method: 'wallet_revokePermissions',
+          params: [{ eth_accounts: {} }],
+        });
+      } catch (err) {
+        console.warn('[useWallet] wallet_revokePermissions not supported:', err);
+      }
+    }
+
+    toast.success('Wallet disconnected', {
+      description: 'Your wallet has been disconnected.',
+      duration: 3000,
+    });
   };
 
   const toggleWalletMenu = () => {

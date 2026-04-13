@@ -1,7 +1,8 @@
-import { Button } from "./ui/button"
-import { WalletIcon, CopyIcon, ExternalLinkIcon, LogOutIcon, ChevronRightIcon, NetworkIcon } from "lucide-react"
 import { useWallet } from "@/hooks/useWallet"
+import { CheckIcon, CopyIcon, ExternalLinkIcon, LogOutIcon, NetworkIcon, WalletIcon } from "lucide-react"
 import { useState } from "react"
+import { toast } from "sonner"
+import { Button } from "./ui/button"
 import { Separator } from "./ui/separator"
 
 export function WalletPopup() {
@@ -26,11 +27,15 @@ export function WalletPopup() {
   };
 
   const copyAddress = () => {
-    if (account) {
-      navigator.clipboard.writeText(account);
+    if (!account) return;
+    navigator.clipboard.writeText(account).then(() => {
       setCopied(true);
+      toast.success('Address copied!', {
+        description: `${account.slice(0, 10)}...${account.slice(-6)}`,
+        duration: 2000,
+      });
       setTimeout(() => setCopied(false), 2000);
-    }
+    });
   };
 
   const viewOnExplorer = () => {
@@ -110,31 +115,32 @@ export function WalletPopup() {
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-sm text-muted-foreground">Address</span>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 w-8 p-0 hover:bg-primary/20"
-                onClick={copyAddress}
-              >
-                <CopyIcon className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-8 w-8 p-0 hover:bg-primary/20"
-                onClick={viewOnExplorer}
-              >
-                <ExternalLinkIcon className="h-4 w-4" />
-              </Button>
-            </div>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-8 w-8 p-0 hover:bg-primary/20"
+              onClick={viewOnExplorer}
+              title="View on explorer"
+            >
+              <ExternalLinkIcon className="h-4 w-4" />
+            </Button>
           </div>
-          <div className="flex items-center justify-between bg-muted rounded-lg p-2">
-            <span className="text-sm font-mono">
+          <button
+            onClick={copyAddress}
+            title="Click to copy full address"
+            className="group w-full flex items-center justify-between bg-muted rounded-lg px-3 py-2 hover:bg-primary/10 transition-colors cursor-pointer"
+          >
+            <span className="text-sm font-mono select-none">
               {`${account.slice(0, 6)}...${account.slice(-4)}`}
             </span>
-            <ChevronRightIcon className="h-4 w-4 text-muted-foreground" />
-          </div>
+            <span className="flex items-center gap-1 transition-colors text-muted-foreground group-hover:text-primary">
+              {copied ? (
+                <CheckIcon className="h-4 w-4 text-green-500" />
+              ) : (
+                <CopyIcon className="h-4 w-4 opacity-40 group-hover:opacity-100 transition-opacity" />
+              )}
+            </span>
+          </button>
         </div>
 
         {/* Quick Actions */}
